@@ -14,8 +14,8 @@
 #include <string.h>
 #include <semaphore.h>
 
-#include "multiplexer.h"
-#include "common.h"
+#include "highload/multiplexer.h"
+#include "common/common.h"
 #include "highload/types.h"
 
 using namespace highload;
@@ -36,7 +36,7 @@ static void* MainThread(void *arg) {
   event.events = EPOLLIN | EPOLLHUP | EPOLLRDHUP | EPOLLERR;
   epoll_event *events = md->p_epoll_events.get();
   int32_t epoll_fd = md->epoll.fd;
-  TTimer timer;
+  Timer timer;
   int32_t num, i;
   while (1) {
     //pthread_testcancel();

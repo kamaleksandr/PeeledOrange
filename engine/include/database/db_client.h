@@ -12,7 +12,7 @@
 #include <memory>
 #include <deque>
 
-#include "common.h"
+#include "common/common.h"
 
 namespace database {
   
@@ -60,7 +60,7 @@ namespace database {
     p_query_t query;
 
 #ifdef AUX_MODE
-    common::TTimer timer;
+    common::Timer timer;
 #endif  
   };
 
@@ -76,11 +76,11 @@ namespace database {
    * Provides Query function.
    * There is a need to call DataProcessing function. 
    */
-  class TAbstractDbClient {
+  class AbstractDbClient {
   public:
 
-    TAbstractDbClient();
-    virtual ~TAbstractDbClient();
+    AbstractDbClient();
+    virtual ~AbstractDbClient();
 
     /**
      * After connect callback.
@@ -172,7 +172,7 @@ namespace database {
 
 #ifdef AUX_MODE    
     /**
-     * Сhecks all connections for log output.
+     * Checks all connections for log output.
      */
     void CheckAllConnect();
 #endif
@@ -188,7 +188,7 @@ namespace database {
     struct stat_data_t {
       stat_data_t();
       void reset();
-      common::TTimer timer;
+      common::Timer timer;
       uint32_t current;
       uint32_t max;
       uint32_t min;

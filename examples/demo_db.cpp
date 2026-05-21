@@ -1,88 +1,98 @@
 #include "highload/tcp_server.h"
+#include "database/db_client.h"
+#include <cstdio>
+#include <memory>
+
+using namespace highload;
+using namespace highload::types;
 
 #ifdef DATABASE_CLIENT
-#include "database/db_client.h"
 
-// Р“Р»РѕР±Р°Р»СЊРЅС‹Р№ СѓРєР°Р·Р°С‚РµР»СЊ РЅР° СЃРµСЂРІРµСЂ (РґР»СЏ callback'РѕРІ)
-// Р’ РїРѕР»РЅРѕС†РµРЅРЅРѕРј РїСЂРѕРµРєС‚Рµ Р»СѓС‡С€Рµ РїРµСЂРµРґР°РІР°С‚СЊ РєРѕРЅС‚РµРєСЃС‚ С‡РµСЂРµР· user_data
-static class DemoServer* g_server = nullptr;
-
-// РџСЂРёРјРµСЂ callback-РєР»Р°СЃСЃР°
-class DemoDbClient : public database::TAbstractDbClient {
+// Реализация абстрактного DB-клиента для демо
+class DemoDbClient : public database::AbstractDbClient {
 public:
-    void OnTimer(uint32_t now) override {
-        printf("[DemoDbClient] OnTimer: %u\n", now);
+    // Открытые методы (уже есть реализация в AbstractDbClient, не трогаем)
+    
+protected:
+    // Реализация всех чисто виртуальных методов
+    database::db_connection_t* NewConnection() override {
+        printf("[DemoDbClient] NewConnection\n");
+        return new database::db_connection_t();
     }
     
-    bool Query(std::unique_ptr<database::query_data_t> query) override {
-        printf("[DemoDbClient] Query called, command: %d\n", query->command);
-        // Р—РґРµСЃСЊ РјРѕР¶РЅРѕ РѕС‚РїСЂР°РІРёС‚СЊ Р·Р°РїСЂРѕСЃ РІ PostgreSQL
-        return true;
+    void DoConnect(database::db_connection_t* conn) override {
+        printf("[DemoDbClient] DoConnect\n");
+        conn->status = database::CONNECTION_READY; // симулируем успех
     }
     
-    bool DataProcessing(int32_t fd) override {
-        // РћР±СЂР°Р±РѕС‚РєР° СЃРѕР±С‹С‚РёР№ РѕС‚ СЃРѕРєРµС‚Р° Р‘Р” (РЅР°РїСЂРёРјРµСЂ, libpq)
-        return false;
+    bool CheckConnect(database::db_connection_t* conn) override {
+        printf("[DemoDbClient] CheckConnect\n");
+        return conn->status == database::CONNECTION_READY;
+    }
+    
+    void DoQuery(database::db_connection_t* conn) override {
+        printf("[DemoDbClient] DoQuery\n");
+        // Здесь можно обработать запрос
+    }
+    
+    void CheckResult(database::db_connection_t* conn) override {
+        printf("[DemoDbClient] CheckResult\n");
+        // Симулируем успешный результат
+        if (conn->query) {
+            conn->query->status = database::RESULT_OK;
+        }
+        Result(conn); // вызываем Result из базового класса
+    }
+    
+    void DoPing(database::db_connection_t* conn) override {
+        printf("[DemoDbClient] DoPing\n");
+        // Ничего не делаем
     }
 };
+
 #endif
 
-class DemoServer : public highload::TCPServer {
+class DemoServer : public TCPServer {
 public:
     DemoServer() {
 #ifdef DATABASE_CLIENT
         db_client = new DemoDbClient();
-        g_server = this;  // РґР»СЏ callback'РѕРІ
-        
-        // РЈСЃС‚Р°РЅР°РІР»РёРІР°РµРј callback'Рё
-        db_client->AfterConnect = [](int32_t fd) {
-            if (g_server) g_server->afterDBConnect(fd);
-        };
-        
-        db_client->OnResult = [](database::p_query_t pqd) {
-            if (g_server) {
-                task_t* task = (task_t*)pqd.get();
-                g_server->onDBResult(*task);
-            }
-        };
+        printf("DemoServer: DATABASE_CLIENT enabled\n");
 #endif
     }
     
     ~DemoServer() {
 #ifdef DATABASE_CLIENT
         delete db_client;
-        g_server = nullptr;
 #endif
     }
     
-    // РњРµС‚РѕРґС‹, РєРѕС‚РѕСЂС‹Рµ Р±СѓРґСѓС‚ РІС‹Р·РІР°РЅС‹ С‡РµСЂРµР· callback'Рё
-    void afterDBConnect(int32_t fd) {
-        printf("[DemoServer] Database connected (fd=%d)\n", fd);
-    }
-    
-    void onDBResult(task_t& task) {
-        printf("[DemoServer] Database query result received\n");
-        // Р—РґРµСЃСЊ РјРѕР¶РЅРѕ РѕР±СЂР°Р±РѕС‚Р°С‚СЊ СЂРµР·СѓР»СЊС‚Р°С‚ Рё РѕС‚РїСЂР°РІРёС‚СЊ РѕС‚РІРµС‚ РєР»РёРµРЅС‚Сѓ
-    }
-    
-    void OnReadData(types::context_data_t cx) override {
-        // Р­С…Рѕ-РѕС‚РІРµС‚ (РґР»СЏ С‚РµСЃС‚Р°)
+    void OnReadData(context_data_t cx) override {
+        // Эхо
         SendData(cx.connection, cx.connection->input.data.get(), cx.connection->input.size);
-        
-        // РџСЂРёРјРµСЂ Р·Р°РїСЂРѕСЃР° Рє Р‘Р” (РµСЃР»Рё РЅСѓР¶РЅРѕ)
-        // std::unique_ptr<database::query_data_t> query = std::make_unique<task_t>();
-        // db_client->Query(std::move(query));
     }
 };
 
 int main() {
     DemoServer server;
-    if (!server.Open("demo_config")) {
+    
+    auto port = std::make_unique<server_port_t>();
+    port->name = "demo";
+    port->port = 6999;
+    port->max_conns = 100;
+    port->connect_timeout = 60;
+    port->max_header_size = 2048;
+    
+    if (!server.AddListenSocket(std::move(port))) {
+        fprintf(stderr, "Failed to add listen socket\n");
         return 1;
     }
-    printf("Demo server started. Press Enter to stop.\n");
+    
+    printf("Demo server started on port 6999 (with DB stub)\n");
+    printf("Press Enter to stop.\n");
     server.Start();
-    getchar(); // Р¶РґС‘Рј Enter
+    getchar();
     server.Close();
+    
     return 0;
 }

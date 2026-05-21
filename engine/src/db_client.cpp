@@ -5,8 +5,8 @@
  * Created on 12 January 2023, 15:14
  */
 
-#include "db_client.h"
-#include "common.h"
+#include "database/db_client.h"
+#include "common/common.h"
 
 #include <climits>
 
@@ -26,11 +26,11 @@ db_connection_t::db_connection_t() {
 
 #ifdef AUX_MODE 
 
-TAbstractDbClient::stat_data_t::stat_data_t() {
+AbstractDbClient::stat_data_t::stat_data_t() {
   reset();
 }
 
-void TAbstractDbClient::stat_data_t::reset() {
+void AbstractDbClient::stat_data_t::reset() {
   timer.Start();
   max = 0;
   min = INT_MAX;
@@ -39,7 +39,7 @@ void TAbstractDbClient::stat_data_t::reset() {
 }
 #endif
 
-TAbstractDbClient::TAbstractDbClient() {
+AbstractDbClient::AbstractDbClient() {
   AfterConnect = [](int32_t) {
   };
   OnResult = [](p_query_t) {
@@ -47,9 +47,9 @@ TAbstractDbClient::TAbstractDbClient() {
   connected = 0;
 }
 
-TAbstractDbClient::~TAbstractDbClient() { }
+AbstractDbClient::~AbstractDbClient() { }
 
-bool TAbstractDbClient::DataProcessing(int32_t fd) {
+bool AbstractDbClient::DataProcessing(int32_t fd) {
   for (const auto &pconnection : connections) {
     db_connection_t *connection = pconnection.get();
     if (connection->fd != fd) continue;
@@ -67,7 +67,7 @@ bool TAbstractDbClient::DataProcessing(int32_t fd) {
   return 0;
 }
 
-void TAbstractDbClient::OnTimer(uint32_t now_time) {
+void AbstractDbClient::OnTimer(uint32_t now_time) {
   for (auto &pconnection : connections) {
     db_connection_t *connection = pconnection.get();
     //if (!connection) continue;
@@ -157,11 +157,11 @@ void TAbstractDbClient::OnTimer(uint32_t now_time) {
 #endif
 }
 
-bool TAbstractDbClient::isFitInQueue(uint32_t size) {
+bool AbstractDbClient::isFitInQueue(uint32_t size) {
   return queries.size() + size < client.max_queue_size;
 }
 
-bool TAbstractDbClient::Query(p_query_t pq) {
+bool AbstractDbClient::Query(p_query_t pq) {
   for (const auto &pconnection : connections) {
     db_connection_t *connection = pconnection.get();
     //if (!connection) continue;
@@ -191,7 +191,7 @@ bool TAbstractDbClient::Query(p_query_t pq) {
   return 1;
 }
 
-bool TAbstractDbClient::NextQuery(db_connection_t * cd) {
+bool AbstractDbClient::NextQuery(db_connection_t * cd) {
   if (!queries.size()) return 0;
 
   //Log(3, "[DEBUG NextQuery] size %d\r\n", queries.size());
@@ -203,7 +203,7 @@ bool TAbstractDbClient::NextQuery(db_connection_t * cd) {
   return 1;
 }
 
-void TAbstractDbClient::Result(db_connection_t *cd) {
+void AbstractDbClient::Result(db_connection_t *cd) {
   if (cd->query) OnResult(move(cd->query)); // Process current query
 
 // If no active query but connection is ready, 
@@ -220,26 +220,26 @@ if (!cd->query && cd->status == CONNECTION_READY) {
 #endif
 }
 
-db_connection_t* TAbstractDbClient::NewConnection() {
+db_connection_t* AbstractDbClient::NewConnection() {
   common::Log(0, " [DBClient] !Virtual metod NewConnection is not imlemented!");
   return 0;
 }
 
-void TAbstractDbClient::DoConnect(db_connection_t*) { }
+void AbstractDbClient::DoConnect(db_connection_t*) { }
 
-bool TAbstractDbClient::CheckConnect(db_connection_t*) {
+bool AbstractDbClient::CheckConnect(db_connection_t*) {
   return 0;
 }
 
-void TAbstractDbClient::DoQuery(db_connection_t*) { }
+void AbstractDbClient::DoQuery(db_connection_t*) { }
 
-void TAbstractDbClient::CheckResult(db_connection_t*) { }
+void AbstractDbClient::CheckResult(db_connection_t*) { }
 
-void TAbstractDbClient::DoPing(db_connection_t*) { }
+void AbstractDbClient::DoPing(db_connection_t*) { }
 
 #ifdef AUX_MODE
 
-void TAbstractDbClient::CheckAllConnect() {
+void AbstractDbClient::CheckAllConnect() {
   uint8_t counter = 0;
   for (const auto &connection : connections) {
     if ((*connection).status == CONNECTION_READY) counter++;

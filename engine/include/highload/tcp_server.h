@@ -10,8 +10,8 @@
 
 #include <memory.h>
 
-#include "multiplexer.h"
-#include "../database/db_client.h"
+#include "highload/multiplexer.h"
+#include "database/db_client.h"
 
 namespace highload {
 
@@ -26,11 +26,17 @@ namespace highload {
     virtual ~TCPServer();
 
     /**
-     * Read configuration and prepare listening sockets.
-     * @param name Configuration filename
+     * Add listening sockets.
+     * @param Server port data
      * @return True on success
      */
-    bool Open(const char*);
+    bool AddListenSocket(types::p_server_port_t);
+    
+    /**
+     * Check and prepare the conditions.
+     * @return True on success
+     */
+    bool Open();
 
     /**Start listening*/
     void Start();
@@ -102,17 +108,17 @@ namespace highload {
     uint32_t getTime(){ return now_time; }
 
 #ifdef DATABASE_CLIENT
-    database::TAbstractDbClient *db_client;
+    database::AbstractDbClient *db_client;
 #endif  
 
+#ifdef TLS_MODE
+    void setSslDirPath(std::string path){ ssl_dir_path = path; }
+#endif     
+    
   private:
     uint32_t now_time, current_time;
     time_t operating_time;
     types::server_ports_map server_ports;
-    /*struct context_it_t{
-      types::server_ports_map::iterator port;
-      types::connections_map::iterator connection;
-    };*/
     int32_t last_checked_fd;
     uint32_t required_capacity;
     uint8_t *buf;
@@ -125,7 +131,6 @@ namespace highload {
     void OnEvent(int32_t fd) override final;
     void OnDisconnect(int32_t fd) override final;
     void OnTimer() override final;
-    bool AddListenSocket(types::p_server_port_t);
     void ConnectionProcessing(types::context_data_t&);
     int32_t ReceiveData(types::connection_data_t*);
     void EraseExpiredConnections();

@@ -16,11 +16,11 @@
 #include <map>
 #include <deque>
 #include <sys/epoll.h>
-#include <semaphore.h>
 
-#include "common.h"
+#include "common/common.h"
 
 #ifdef TLS_MODE
+#include <semaphore.h>
 #include "ssl/open_ssl.h"
 #endif
 

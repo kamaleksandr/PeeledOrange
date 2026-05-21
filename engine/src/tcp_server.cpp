@@ -8,10 +8,8 @@
 #include <string.h>
 #include <math.h>
 
-#include "tcp_server.h"
-#include "ini_file.h"
-#include "common.h"
-//#include "granitx1_server.h"
+#include "highload/tcp_server.h"
+#include "common/common.h"
 
 #ifdef TLS_MODE
 #include "ssl/open_ssl.h"
@@ -25,6 +23,8 @@
 using namespace highload;
 using namespace types;
 using namespace common;
+
+
 
 #ifdef TLS_MODE
 common::TTimer ssl_timer;
@@ -81,7 +81,7 @@ TCPServer::TCPServer() {
 #endif     
 }
 
-bool TCPServer::Open(const char *name) {
+bool TCPServer::Open() {
 
 #ifdef DATABASE_CLIENT 
   if (!db_client) {
@@ -89,41 +89,6 @@ bool TCPServer::Open(const char *name) {
     return 0;
   }
 #endif
-
-  IniFile ini_file;
-  std::string fn = std::string(name) + ".cfg";
-  if (!ini_file.Open(fn)) {
-    Log(0, " [TCPServer] Configuration file %s is not available\r\n", fn.c_str());
-    return 0;
-  }
-
-  uint32_t count = ini_file.ReadInteger("tcp server", "instances_count", 1);
-  for (uint32_t i = 0; i < count; i++) {
-    p_server_port_t ptr(new server_port_t);
-    server_port_t *sp = ptr.get();
-    sp->name =
-      ini_file.ReadString("tcp server", "name_" + std::to_string(i), "noname");
-    sp->port = ini_file.ReadInteger("tcp server", sp->name + "_port", 80);
-    sp->max_conns =
-      ini_file.ReadInteger("tcp server", sp->name + "_max_conns", 1024);
-    sp->connect_timeout =
-      ini_file.ReadInteger("tcp server", sp->name + "_connect_timeout", 60);
-    sp->max_header_size =
-      ini_file.ReadInteger("tcp server", sp->name + "_max_header_size", 2048);
-    Log(1, " [TCPServer] Config: "
-      "name %s, "
-      "port %d, "
-      "max connections %d, "
-      "connect timeout %d sec, "
-      "max header size %d\r\n",
-      sp->name.c_str(),
-      sp->port,
-      sp->max_conns,
-      sp->connect_timeout,
-      sp->max_header_size);
-
-    if (!AddListenSocket(move(ptr))) return 0;
-  }
 
 #ifdef TLS_MODE
   try {
@@ -179,7 +144,6 @@ int32_t TCPServer::ReceiveData(connection_data_t *cd) {
 int32_t TCPServer::SendData(connection_data_t *cd, const void* data, uint32_t size) {
 
 #ifdef TLS_MODE
-  // MSG_NOSIGNAL ???
   int res = BIO_write(cd->bio, data, size);
   if (res == -1) { // it is possible to check error EPIPE (Broken pipe)
     Log(2, " [TCPServer] BIO write failed\r\n");
@@ -190,20 +154,21 @@ int32_t TCPServer::SendData(connection_data_t *cd, const void* data, uint32_t si
 #else
 
   int32_t sended = send(cd->sock_fd, data, size, 0);
-
-  //Log(3, " [TCPServer] sended %d from %d\r\n", sended, size);
-
+  
   if (sended < size) {
-    Log(0, " [TCPServer] SendData error, sended %d from %d\r\n", sended, size);
+    Log(1, " [TCPServer] SendData error, sended %d from %d\r\n", sended, size);
   }
-
+  
+#ifdef  DEBUG_MODE
+  Log(3, " [TCPServer] sended %d from %d\r\n", sended, size);
+#endif
+  
   return sended;
 #endif
 }
 
 void TCPServer::EraseExpiredConnections() {
   int32_t counter = 0;
-  context_data_t cx;
   auto it_srv = server_ports.begin();
   for (; it_srv != server_ports.end(); it_srv++) {
     std::deque<int32_t> expired_conns;
@@ -215,6 +180,7 @@ void TCPServer::EraseExpiredConnections() {
         if (it_cnt++ != sp->connections.end()) break;
       }
       last_checked_fd = 0;
+      it_cnt = sp->connections.begin();
     } else it_cnt = sp->connections.begin();
 
     for (; it_cnt != sp->connections.end(); it_cnt++) {
@@ -228,7 +194,7 @@ void TCPServer::EraseExpiredConnections() {
       }
     }
 
-    std::deque< int32_t >::iterator it_exp = expired_conns.begin();
+    std::deque<int32_t>::iterator it_exp = expired_conns.begin();
     for (; it_exp != expired_conns.end(); ++it_exp) {
       sp->connections.erase(*it_exp);
       
@@ -243,9 +209,9 @@ void TCPServer::EraseExpiredConnections() {
 void TCPServer::ConnectionProcessing(context_data_t &cx) {
 
 #ifdef TLS_MODE
-  if (!cd->handshake) {
-    res = BIO_do_handshake(cd->bio);
-    if (res == 1) cd->handshake = 1;
+  if (!cx.connection->handshake) {
+    if (BIO_do_handshake(cd->bio) == 1) 
+      cx.connection->handshake = 1;
     return;
   }
 #endif
@@ -358,7 +324,7 @@ void TCPServer::OnTimer() {
     OnSecTimer();
 
 #ifdef TLS_MODE   
-    if (ssl_timer.GetSec() > CHECK_SSL_PERIOD) {
+    if (ssl_timer.getSec() > CHECK_SSL_PERIOD) {
       ssl_timer.Start();
       CheckSSLCertificat(ssl_dir_path);
     }
@@ -402,7 +368,7 @@ void TCPServer::OnEvent(int32_t fd) {
 #ifdef TLS_MODE
     BIO *bio = BIO_new_socket(sock_fd, BIO_NOCLOSE);
     if (!bio) SSLError(" [TCPServer] BIO_new_socket failed\r\n");
-    if (!(cd->bio = BIO_new_ssl((*ssl).GetContext(), 0)))
+    if (!(cx.connection->bio = BIO_new_ssl((*ssl).GetContext(), 0)))
       SSLError(" [TCPServer] BIO_new_ssl failed\r\n");
     SSL *ssl = 0;
     BIO_get_ssl(cd->bio, &ssl);
