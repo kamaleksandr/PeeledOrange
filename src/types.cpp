@@ -13,8 +13,6 @@
 
 #include "highload/types.h"
 
-#define SEND_BUFFER_MAX 0x100000
-
 using namespace highload::types;
 
 data_storage_t::data_storage_t() {
@@ -23,44 +21,43 @@ data_storage_t::data_storage_t() {
 }
 
 void data_storage_t::compact() {
-    if (pos == 0) {
-        size = 0;
-        return;
-    }
-    if (pos >= size) {
-        size = 0;
-        pos = 0;
-        return;
-    }
-
-    uint32_t remaining = size - pos;
-    if (remaining > 0 && data.get()) {
-        memmove(data.get(), data.get() + pos, remaining);
-    }
-    size = remaining;
+  if (pos == 0) {
+    size = 0;
+    return;
+  }
+  if (pos >= size) {
+    size = 0;
     pos = 0;
+    return;
+  }
+
+  uint32_t remaining = size - pos;
+  if (remaining > 0 && data.get()) {
+    memmove(data.get(), data.get() + pos, remaining);
+  }
+  size = remaining;
+  pos = 0;
 }
 
 bool data_storage_t::ensure(uint32_t needed) {
-    uint32_t freeSpace = capacity - size;
-    if (freeSpace >= needed) {
-        return true; // места достаточно
-    }
-    uint32_t newCapacity = capacity + (needed - freeSpace);
-    if (newCapacity > SEND_BUFFER_MAX)
-        return false; // не хватает места даже при максимальном размере
-    // Перевыделяем буфер
-    std::unique_ptr<uint8_t> newData(new uint8_t[newCapacity]);
-    if (data.get() && size > 0) {
-        memcpy(newData.get(), data.get(), size);
-    }
-    data = std::move(newData);
-    capacity = newCapacity;
-    return true;
+  uint32_t freeSpace = capacity - size;
+  if (freeSpace >= needed) {
+    return true; // места достаточно
+  }
+  uint32_t newCapacity = capacity + (needed - freeSpace);
+  if (newCapacity > SEND_BUFFER_MAX)
+    return false; // не хватает места даже при максимальном размере
+  // Перевыделяем буфер
+  std::unique_ptr<uint8_t[]> newData(new uint8_t[newCapacity]);
+  if (data.get() && size > 0) {
+    memcpy(newData.get(), data.get(), size);
+  }
+  data = std::move(newData);
+  capacity = newCapacity;
+  return true;
 }
 
-abstract_extension_t::~abstract_extension_t() {
-}
+abstract_extension_t::~abstract_extension_t() { }
 
 connection_data_t::connection_data_t() {
   sock_fd = -1;

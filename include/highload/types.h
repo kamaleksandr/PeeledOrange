@@ -20,13 +20,16 @@
 #include "ssl/open_ssl.h"
 #endif
 
+#define SEND_BUFFER_MAX 0x1000000
+
 namespace highload {
   namespace types {
 
     struct buffer_t {
+
       buffer_t() : size(0) {
       };
-      std::unique_ptr<uint8_t> data;
+      std::unique_ptr<uint8_t[]> data;
       uint32_t size;
     };
 

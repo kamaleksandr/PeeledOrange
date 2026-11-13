@@ -8,6 +8,7 @@
 #include <netinet/tcp.h>
 #include <string.h>
 #include <math.h>
+#include <sys/eventfd.h>
 
 #include "highload/tcp_server.h"
 #include "common/common.h"
@@ -77,9 +78,6 @@ TCPServer::TCPServer() {
   current_time = now_time;
   OnSecTimer = [] {
   };
-#ifdef DATABASE_CLIENT 
-  db_client = 0;
-#endif     
 }
 
 bool TCPServer::Open() {
@@ -89,7 +87,13 @@ bool TCPServer::Open() {
     Log(0, " [TCPServer] No database client specified\r\n");
     return 0;
   }
+#endif
 
+#ifdef FILE_ASYNC   
+  if (!fs_client) {
+    Log(0, " [TCPServer] No filesystem client specified\r\n");
+    return 0;
+  }
 #endif
 
 #ifdef TLS_MODE
@@ -121,7 +125,12 @@ bool TCPServer::Open() {
   return 1;
 }
 
-TCPServer::~TCPServer() { }
+TCPServer::~TCPServer() {
+  if (fs_client) {
+    fs_client->Close();
+  }
+  Multiplexer::Close();
+}
 
 int32_t TCPServer::ReceiveData(connection_data_t *cd) {
 
@@ -162,7 +171,10 @@ int32_t TCPServer::SendData(context_data_t &cx, const void* data, uint32_t size)
     if (sent > 0) {
       if (sent < size) {
         // частичная отправка — остаток в буфер
-        cd->output.ensure(size - sent);
+        if (!cd->output.ensure(size - sent)) {
+          Log(1, " [TCPServer] Output buffer overflow\r\n");
+          return -1;
+        }
         memcpy(cd->output.data.get(), (const uint8_t*) data + sent, size - sent);
         cd->output.size = size - sent;
         cd->output.pos = 0;
@@ -172,7 +184,10 @@ int32_t TCPServer::SendData(context_data_t &cx, const void* data, uint32_t size)
       return sent;
     } else if (sent == -1 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
       // Буфер занят — копируем всё в output и ждём EPOLLOUT
-      if (!cd->output.ensure(size)) return -1;
+      if (!cd->output.ensure(size - sent)) {
+        Log(0, " [TCPServer] Output buffer overflow\r\n");
+        return -1;
+      }
       memcpy(cd->output.data.get() + cd->output.size, data, size);
       cd->output.size += size;
       cd->output.pos = 0;
@@ -209,7 +224,8 @@ void TCPServer::FlushOutput(types::context_data_t& cx) {
     if (cd->output.pos >= cd->output.size) {
       cd->output.size = 0;
       cd->output.pos = 0;
-      cx.connection->ready = 1; // всё отправлено           
+      cx.connection->ready = 1; // всё отправлено   
+      modifyFD(cd->sock_fd, EPOLLIN);
     } else {
       cx.connection->ready = 0; // осталось  
       modifyFD(cd->sock_fd, EPOLLIN | EPOLLOUT);
@@ -312,7 +328,7 @@ void TCPServer::ConnectionProcessing(context_data_t & cx) {
   cx.connection->last_time = now_time;
   cx.connection->input.size += res;
 
-  //Log(2, " [TCPServer] Receive data, input size = %d, pos = %d, required_size = %d\r\n"
+  //Log(3, " [TCPServer] Receive data, input size = %d, pos = %d, required_size = %d\r\n"
   //  , cd->input.size, cd->input.pos, cd->required_size);  
 
   if (cx.connection->required_size) {
@@ -380,10 +396,10 @@ void SSLError(std::string message) {
 #endif
 
 void TCPServer::OnTimer(uint32_t unixtime) {
+
   now_time = unixtime;
 
 #ifdef DATABASE_CLIENT
-  //db_client->OnTimer(now_time);
   for (auto &c : db_clients) {
     c->OnTimer(now_time);
   }
@@ -458,17 +474,20 @@ void TCPServer::OnEvent(int32_t fd) {
 #endif
 
     OnConnect(cx);
-    if (!addFD(sock_fd, EPOLLIN | EPOLLOUT)) return;
+    if (!addFD(sock_fd, EPOLLIN /*| EPOLLOUT*/)) return;
     cx.server->connections[sock_fd] = std::move(pcd);
     return;
   }
 
 #ifdef DATABASE_CLIENT
   for (auto &c : db_clients) {
-    //if (c->DataProcessing(fd)) break;
-    c->DataProcessing(fd);
+    if (c->DataProcessing(fd)) return;
   }
   //if (db_client->DataProcessing(fd)) return;
+#endif
+
+#ifdef FILE_ASYNC
+  if (fs_client->DataProcessing(fd)) return;
 #endif
 
   if (!getContext(fd, cx)) {
@@ -555,6 +574,10 @@ void TCPServer::Start() {
     Log(0, " [TCPServer] No database client specified\r\n");
     return;
   }
+#endif
+
+#ifdef FILE_ASYNC
+
 #endif
 
   Multiplexer::Start();

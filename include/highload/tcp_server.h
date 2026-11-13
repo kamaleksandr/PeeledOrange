@@ -13,6 +13,7 @@
 
 #include "highload/multiplexer.h"
 #include "database/db_client.h"
+#include "filesystem/file_client.h"
 
 typedef std::unique_ptr<database::AbstractDbClient> p_db_client_t;
 
@@ -114,9 +115,13 @@ namespace highload {
     }
 
 #ifdef DATABASE_CLIENT
-    database::AbstractDbClient *db_client;
+    database::AbstractDbClient *db_client = 0;
     std::vector<p_db_client_t> db_clients;
 #endif  
+
+#ifdef FILE_ASYNC    
+    std::unique_ptr<filesystem::FileClient> fs_client;
+#endif
 
 #ifdef TLS_MODE
 
@@ -124,8 +129,8 @@ namespace highload {
       ssl_dir_path = path;
     }
 #endif     
-    
-  uint32_t counter3 = 0, counter4 = 0;  
+
+    uint32_t counter3 = 0, counter4 = 0;
 
   private:
     uint32_t now_time, current_time;
