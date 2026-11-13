@@ -11,17 +11,19 @@
 #include "string"
 #include <memory>
 #include <deque>
+#include <unordered_map>
 
 #include "common/common.h"
 
 namespace database {
-  
+
   struct db_config_t {
     std::string host;
     uint32_t port;
     std::string user;
     std::string pwd;
     std::string schema;
+    std::string database;
     std::string app_name;
     uint32_t conns_count;
     uint32_t max_queue_size;
@@ -106,7 +108,7 @@ namespace database {
      * @param now Current time
      */
     virtual void OnTimer(uint32_t now);
-    
+
     /**
      * Checking the available space in the request queue.
      * @param size To check for size matching
@@ -122,48 +124,48 @@ namespace database {
 
   protected:
 
-    db_config_t client;
+    db_config_t config;
 
     std::deque<p_db_connection_t> connections;
     std::deque<p_query_t> queries;
-    
+
     /**
      * Create custom inheritor for the abstract connection data structure.
      * @return Reference to connection data structure
      */
     virtual db_connection_t* NewConnection();
-    
+
     /**
      * Implementing a custom database connect
      * @param Reference to connection data structure
      */
     virtual void DoConnect(db_connection_t*);
-    
+
     /**
      * Check the connect to the database
      * @param connection data structure
      * @return 
      */
     virtual bool CheckConnect(db_connection_t*);
-    
+
     /**
      * Implementing the custom query
      * @param connection data structure
      */
     virtual void DoQuery(db_connection_t*);
-    
+
     /**
      * Check result of query. Must contain a call Result().
      * @param connection data structure
      */
     virtual void CheckResult(db_connection_t*);
-    
+
     /**
      * Implementing a custom ping request.
      * @param connection data structure
      */
     virtual void DoPing(db_connection_t*);
-    
+
     /**
      * Processing the results of the request, calling the next query.
      * @param connection data structure
@@ -180,6 +182,9 @@ namespace database {
   private:
     std::deque<p_db_connection_t> bad_connections;
     bool connected;
+    
+    // --- индекс fd -> connection (ленивый) ---
+    std::unordered_map<int32_t, db_connection_t*> by_fd;
 
     bool NextQuery(db_connection_t*);
 
@@ -196,8 +201,8 @@ namespace database {
       uint32_t max_queue_size;
     } stat;
 #endif
-    
-};
+
+  };
 } // database
 #endif /* DB_CLIENT_H */
 

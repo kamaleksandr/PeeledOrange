@@ -50,21 +50,33 @@ AbstractDbClient::AbstractDbClient() {
 AbstractDbClient::~AbstractDbClient() { }
 
 bool AbstractDbClient::DataProcessing(int32_t fd) {
-  for (const auto &pconnection : connections) {
-    db_connection_t *connection = pconnection.get();
-    if (connection->fd != fd) continue;
-    switch (connection->status) {
-      case CONNECTION_READY:
-        if (connection->query)
-          CheckResult(connection);
+  db_connection_t *connection = nullptr;
+
+  auto it = by_fd.find(fd);
+  if (it != by_fd.end()) {
+    connection = it->second;                    // горячий путь: O(1)
+  } else {
+    // Первое событие на этом fd — регистрируем лениво, один раз на fd.
+    for (auto &p : connections) {
+      if (p->fd == fd) {
+        connection = p.get();
+        by_fd[fd] = connection;
         break;
-      case CONNECTION_CONNECT:
-        if (CheckConnect(connection)) connected = 1;
-        break;
+      }
     }
-    return 1;
+    if (!connection) return 0;                  // fd не наш
   }
-  return 0;
+
+  switch (connection->status) {
+    case CONNECTION_READY:
+      if (connection->query)
+        CheckResult(connection);
+      break;
+    case CONNECTION_CONNECT:
+      if (CheckConnect(connection)) connected = 1;
+      break;
+  }
+  return 1;
 }
 
 void AbstractDbClient::OnTimer(uint32_t now_time) {
@@ -74,7 +86,7 @@ void AbstractDbClient::OnTimer(uint32_t now_time) {
     switch (connection->status) {
       case CONNECTION_READY:
         if (connection->query) {
-          if (now_time - connection->timestamp > client.query_timeout) {
+          if (now_time - connection->timestamp > config.query_timeout) {
 
 #ifdef DEBUG_MODE     
             Log(2, " [DBClient] Query timeout expired\r\n");
@@ -92,7 +104,7 @@ void AbstractDbClient::OnTimer(uint32_t now_time) {
         if (now_time - connection->timestamp > IDLE_PING_TIME) {
 
 #ifdef DEBUG_MODE     
-          Log(2, " [DBClient] Ping\r\n");
+          Log(3, " [DBClient] Ping\r\n");
 #endif        
 
           DoPing(connection);
@@ -109,7 +121,7 @@ void AbstractDbClient::OnTimer(uint32_t now_time) {
           connected = 1;
           break;
         }
-        if (now_time - connection->timestamp > client.connect_timeout) {
+        if (now_time - connection->timestamp > config.connect_timeout) {
           if (connection->query) {
             connection->query->status = database::RESULT_EXPIRED;
             connection->query->message = "Connect timeout expired";
@@ -125,8 +137,9 @@ void AbstractDbClient::OnTimer(uint32_t now_time) {
         break;
       case CONNECTION_ERROR:
         connected = 0;
-        if (now_time - connection->timestamp > client.connect_timeout) {
+        if (now_time - connection->timestamp > config.connect_timeout) {
           connection->timestamp = now_time;
+          by_fd.erase(connection->fd); 
           bad_connections.push_back(std::move(pconnection));
           pconnection.reset(NewConnection());
         }
@@ -135,7 +148,7 @@ void AbstractDbClient::OnTimer(uint32_t now_time) {
   }
   std::deque<p_db_connection_t>::iterator it;
   for (it = bad_connections.begin(); it != bad_connections.end();) {
-    if (now_time - (*it)->timestamp > client.connect_timeout) {
+    if (now_time - (*it)->timestamp > config.connect_timeout) {
       it = bad_connections.erase(it);
       continue;
     }
@@ -158,7 +171,7 @@ void AbstractDbClient::OnTimer(uint32_t now_time) {
 }
 
 bool AbstractDbClient::isFitInQueue(uint32_t size) {
-  return queries.size() + size < client.max_queue_size;
+  return queries.size() + size < config.max_queue_size;
 }
 
 bool AbstractDbClient::Query(p_query_t pq) {
@@ -172,7 +185,7 @@ bool AbstractDbClient::Query(p_query_t pq) {
     time(&connection->timestamp);
     return 1;
   }
-  if (queries.size() > client.max_queue_size) {
+  if (queries.size() > config.max_queue_size) {
 
 #ifdef DEBUG_MODE
     Log(2, " [DBClient] Excess max queries queue size\r\n");
@@ -206,11 +219,11 @@ bool AbstractDbClient::NextQuery(db_connection_t * cd) {
 void AbstractDbClient::Result(db_connection_t *cd) {
   if (cd->query) OnResult(move(cd->query)); // Process current query
 
-// If no active query but connection is ready, 
-// take next query from the queue
-if (!cd->query && cd->status == CONNECTION_READY) {
-    NextQuery(cd);  // Get next query from queue
-}
+  // If no active query but connection is ready, 
+  // take next query from the queue
+  if (!cd->query && cd->status == CONNECTION_READY) {
+    NextQuery(cd); // Get next query from queue
+  }
 
 #ifdef AUX_MODE
   stat.counter++;
