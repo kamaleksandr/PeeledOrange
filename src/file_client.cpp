@@ -11,7 +11,7 @@
 #include <cerrno>
 
 #include "filesystem/file_client.h"
-#include "file_storage.h"
+#include "filesystem/file_storage.h"
 #include "common/common.h"
 
 using namespace common;

@@ -9,6 +9,7 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 option(ENABLE_DEBUG "Enable debug mode (DEBUG_MODE)" OFF)
 option(ENABLE_TLS "Enable TLS/SSL support (TLS_MODE)" OFF)
 option(ENABLE_DATABASE "Enable database client (DATABASE_CLIENT)" OFF)
+option(ENABLE_FILE_ASYNC "Enable asynchronous file operations" OFF)
 option(BUILD_SHARED_LIBS "Build shared library" OFF)
 option(BUILD_DEMO "Build demo server" OFF)
 
@@ -17,8 +18,8 @@ if(ENABLE_TLS)
     find_package(OpenSSL REQUIRED)
 endif()
 
-if(ENABLE_DATABASE)
-    find_package(PostgreSQL REQUIRED)
+if(ENABLE_FILE_ASYNC)
+    add_definitions(-DFILE_ASYNC)
 endif()
 
 # Build the core library
@@ -28,6 +29,9 @@ add_library(peeled_orange
     src/types.cpp
     src/db_client.cpp
     src/common.cpp
+    src/file_client.cpp
+    src/file_storage.cpp
+    src/nv_crc.cpp
 )
 
 target_include_directories(peeled_orange
@@ -41,14 +45,12 @@ if(ENABLE_DEBUG)
     target_compile_definitions(peeled_orange PRIVATE DEBUG_MODE)
 endif()
 
-if(ENABLE_TLS)
-    target_compile_definitions(peeled_orange PRIVATE TLS_MODE)
-    target_link_libraries(peeled_orange PRIVATE OpenSSL::SSL OpenSSL::Crypto)
-endif()
-
 if(ENABLE_DATABASE)
     target_compile_definitions(peeled_orange PRIVATE DATABASE_CLIENT)
-    target_link_libraries(peeled_orange PRIVATE PostgreSQL::PostgreSQL)
+endif()
+
+if(ENABLE_FILE_ASYNC)
+    target_compile_definitions(peeled_orange PRIVATE FILE_ASYNC)
 endif()
 
 # System libraries (pthread, dl, rt)
@@ -80,4 +82,18 @@ export(EXPORT peeled_orangeTargets
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/examples/echo_server.cpp)
     add_executable(echo_server examples/echo_server.cpp)
     target_link_libraries(echo_server PRIVATE peeled_orange)
+endif()
+
+# Demo server (if database enabled)
+if(ENABLE_DATABASE AND EXISTS ${CMAKE_SOURCE_DIR}/examples/demo_db.cpp)
+    add_executable(demo_server ${CMAKE_SOURCE_DIR}/examples/demo_db.cpp)
+    target_link_libraries(demo_server PRIVATE peeled_orange)
+    target_compile_definitions(demo_server PRIVATE DATABASE_CLIENT)
+endif()
+
+# File demo (if async files enabled)
+if(ENABLE_FILE_ASYNC AND EXISTS ${CMAKE_SOURCE_DIR}/examples/file_demo.cpp)
+    add_executable(file_demo ${CMAKE_SOURCE_DIR}/examples/file_demo.cpp)
+    target_link_libraries(file_demo PRIVATE peeled_orange)
+    target_compile_definitions(file_demo PRIVATE FILE_ASYNC)
 endif()

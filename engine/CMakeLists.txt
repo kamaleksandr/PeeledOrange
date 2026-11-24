@@ -76,8 +76,8 @@ export(EXPORT peeled_orangeTargets
     FILE "${CMAKE_CURRENT_BINARY_DIR}/peeled_orangeTargets.cmake"
 )
 
-# Example (if exists)
-if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/examples/echo_server.cpp)
-    add_executable(echo_server examples/echo_server.cpp)
+if(EXISTS ${CMAKE_SOURCE_DIR}/examples/echo_server.cpp)
+    add_executable(echo_server ${CMAKE_SOURCE_DIR}/examples/echo_server.cpp)
     target_link_libraries(echo_server PRIVATE peeled_orange)
 endif()
+

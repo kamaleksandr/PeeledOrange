@@ -32,6 +32,9 @@ static void MainThreadExit(void *arg) {
 }
 
 static void* MainThread(void *arg) {
+
+printf(" [Multiplexer] MainThread started\n");
+
   types::multiplexer_data_t *md = (types::multiplexer_data_t*)arg;
   Multiplexer *mux = static_cast<Multiplexer*> (md->owner);
   pthread_cleanup_push(MainThreadExit, arg);
@@ -47,7 +50,6 @@ static void* MainThread(void *arg) {
   while (1) {
     //pthread_testcancel();
     num = epoll_wait(epoll_fd, events, MAX_EPOLL_EVENTS, EPOLL_WAIT_TIMEOUT);
-
     now = std::chrono::steady_clock::now();
     milliseconds ms = duration_cast<milliseconds>(now - last_time);
     if (ms.count() >= EPOLL_WAIT_TIMEOUT) {
@@ -65,6 +67,11 @@ static void* MainThread(void *arg) {
     if (num < 1) continue;
     for (i = 0; i < num; i++) {
       occured_event = &events[i];
+
+    // printf(" [Multiplexer] event fd=%d events=0x%x\n",
+      //      occured_event->data.fd, occured_event->events); fflush(stdout);
+
+
       if (occured_event->events & (EPOLLHUP | EPOLLRDHUP | EPOLLERR)) {
         mux->OnDisconnect(occured_event->data.fd);
         continue;

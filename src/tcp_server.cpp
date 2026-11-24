@@ -126,9 +126,11 @@ bool TCPServer::Open() {
 }
 
 TCPServer::~TCPServer() {
+#ifdef FILE_ASYNC
   if (fs_client) {
     fs_client->Close();
   }
+#endif
   Multiplexer::Close();
 }
 
@@ -153,7 +155,6 @@ int32_t TCPServer::ReceiveData(connection_data_t *cd) {
 }
 
 int32_t TCPServer::SendData(context_data_t &cx, const void* data, uint32_t size) {
-
 #ifdef TLS_MODE
   int res = BIO_write(cd->bio, data, size);
   if (res == -1) { // it is possible to check error EPIPE (Broken pipe)
@@ -164,6 +165,17 @@ int32_t TCPServer::SendData(context_data_t &cx, const void* data, uint32_t size)
   return res;
 #else
   connection_data_t* cd = cx.connection;
+
+
+    if (!cd) {
+        fprintf(stderr, " [TCPServer] SendData: cd is null\n");
+        return -1;
+    }
+    if (!data || size == 0) {
+        fprintf(stderr, " [TCPServer] SendData: data is null or size=0\n");
+        return -1;
+    }
+
 
   // Если выходной буфер пуст — отправляем сразу
   if (cd->output.size == 0) {
@@ -522,8 +534,8 @@ void TCPServer::Disconnect(types::context_data_t & cx) {
     cx.connection->sock_fd, cx.server->name.c_str());
 #endif
 
-  cx.server->connections.erase(cx.connection->sock_fd);
   OnDisconnect(cx);
+  cx.server->connections.erase(cx.connection->sock_fd); 
 }
 
 bool TCPServer::AddListenSocket(p_server_port_t psp) {

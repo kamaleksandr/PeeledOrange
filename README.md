@@ -7,9 +7,10 @@ markdown
 
 ## 📦 Состав
 
-- **`engine/`** — C++14 библиотека: асинхронный epoll-сервер, TCP-соединения, буферизация, таймауты, опциональный TLS, абстрактный DB-клиент.
+- **`engine/`** — C++14 библиотека: асинхронный epoll-сервер, TCP-соединения, буферизация, таймауты, опциональный TLS, абстрактный DB-клиент, асинхронный файловый клиент.
 - **`client/`** — Java-клиент: бинарный протокол, сериализация EAV-модели (EavTask, Attribute, EntityL).
-- **`examples/`** — готовые примеры использования (echo-сервер, демо с асинхронными callback БД).
+- **`examples/`** — готовые примеры использования (echo-сервер, демо с асинхронными callback БД, демо с асинхронной работой с файлами).
+
 
 ## 🚀 Возможности
 
@@ -17,20 +18,21 @@ markdown
 - **Собственный бинарный протокол** с CRC16, переменной длиной полей, поддержкой фрагментации.
 - **Поддержка TLS/SSL** (опционально, через `-DENABLE_TLS=ON`).
 - **Абстрактный DB-клиент** — легко подключить PostgreSQL или любую другую БД (пример в `demo_db.cpp`).
+- **Асинхронная работа с файлами** (опционально, через `-DENABLE_FILE_ASYNC=ON`) — дисковые операции (`pread`/`pwrite`) выполняются в пуле потоков, не блокируя `epoll`. Интеграция через `eventfd`.
 - **Проверка целостности данных**: CRC для заголовков и EAV-данных (до 64 КБ).
-- **Готовые нагрузочные тесты** (Java).
 
 ## 📊 Результаты нагрузочного тестирования
 
 Тесты проводились на сервере: 4 vCPU, 4.5 ГБ RAM, AlmaLinux 8.  
 PostgreSQL с настройками по умолчанию (синхронный коммит). Клиент — Windows 10, 30 потоков, корпоративная сеть.
 
-| Тип нагрузки | RPS (стабильно) | Ошибки | Латентность |
+| Тип нагрузки | RPS (стабильно) | Латентность |
 |--------------|-----------------|--------|--------------|
-| **PING** (пустой запрос) | **1М** | 0% | **0.02 мс** |
-| **Чтение/запись из кэша сервера** | **~300k** | <0.01% | **0.05 мс** |
-| **READ_ATTRIBUTE** (чтение из БД) | **~20k** | <0.02% | **0.5 мс** |
-| **WRITE_ATTRIBUTE** (синхронная запись в БД) | **~20k** | <0.02% | **0.5 мс** |
+| **PING** (пустой запрос) | **1М** | **0.02 мс** |
+| **Чтение/запись из кэша сервера** | **~300k** | **0.05 мс** |
+| **READ_ATTRIBUTE** (чтение из БД) | **~20k** |**0.5 мс** |
+| **WRITE_ATTRIBUTE** (асинхронная запись в БД) | **~20k** | **0.5 мс** |
+| **PING + передача файла 10 МБ** | **~200k** | **~3.5 мс** |
 
 ## 🔧 Сборка (C++)
 
@@ -39,27 +41,41 @@ PostgreSQL с настройками по умолчанию (синхронны
 ```bash
 sudo yum groupinstall "Development Tools"
 sudo yum install cmake openssl-devel postgresql-devel
+
 Сборка библиотеки и примеров
 bash
 git clone https://github.com/kamaleksandr/PeeledOrange.git
 cd PeeledOrange
 mkdir build && cd build
-cmake -DENABLE_TLS=ON -DENABLE_DATABASE=ON -DBUILD_DEMO=ON ..
-make
+cmake -S . -B build -DBUILD_DEMO=ON
+cmake --build build -j$(nproc)
+
 Опции CMake
 Опция	По умолчанию	Описание
-ENABLE_DEBUG	OFF	Включить отладочные логи (DEBUG_MODE)
-ENABLE_TLS	OFF	Включить поддержку TLS/SSL (TLS_MODE)
-ENABLE_DATABASE	OFF	Включить поддержку БД (DATABASE_CLIENT)
-BUILD_DEMO	OFF	Собрать демо-сервер (demo_db.cpp)
+ENABLE_DEBUG	  OFF	Включить отладочные логи (DEBUG_MODE)
+ENABLE_DATABASE	  OFF	Включить поддержку БД (DATABASE_CLIENT)
+ENABLE_FILE_ASYNC OFF   Включить асинхронную работу с файлами (FILE_ASYNC)
+BUILD_DEMO	  OFF	Собрать демо-сервер (demo_db.cpp)
+
 🏃 Запуск примеров
 Echo-сервер (без БД)
 bash
 ./echo_server
+cmake -S . -B build -DBUILD_DEMO=ON
 Демо с асинхронной БД
 bash
 ./demo_server
+cmake -S . -B build -DENABLE_DATABASE=ON
 При подключении к БД вызывается afterDBConnect(), результат запроса приходит в onDBResult().
+
+Демо с асинхронной работой с файлами
+bash
+./file_demo
+cmake -S . -B build -DENABLE_FILE_ASYNC=ON
+Команда	Описание
+echo -n "W" | nc -w 1 localhost 7000 Записать "Hello" в файл
+echo -n "R" | nc -w 1 localhost 7000 Прочитать 4 КБ из файла
+echo -n "I" | nc -w 1 localhost 7000 Получить размер и CRC
 
 ☕ Java клиент
 Сборка (в папке client/):

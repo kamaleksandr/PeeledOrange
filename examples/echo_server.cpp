@@ -7,11 +7,22 @@ using namespace types;
 
 class EchoServer : public TCPServer {
 public:
-    void OnReadData(context_data_t cx) override {
-        SendData(cx.connection, cx.connection->input.data.get(), cx.connection->input.size);
-        printf("Echoed %d bytes\n", cx.connection->input.size);
+void OnReadData(context_data_t cx) override {
+    if (!cx.connection) {
+        fprintf(stderr, " [Echo] cx.connection is null\n");
+        return;
     }
-    
+    if (!cx.connection->input.data) {
+        fprintf(stderr, " [Echo] input.data is null\n");
+        return;
+    }
+    if (cx.connection->input.size > cx.connection->input.capacity) {
+        fprintf(stderr, " [Echo] input.size > capacity\n");
+        return;
+    }
+    SendData(cx, cx.connection->input.data.get(), cx.connection->input.size);
+    printf("Echoed %d bytes\n", cx.connection->input.size);
+}    
     void OnConnect(context_data_t& cx) override {
         printf("Client %d connected\n", cx.connection->sock_fd);
     }

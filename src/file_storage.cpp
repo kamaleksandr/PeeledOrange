@@ -5,9 +5,9 @@
  * Created on 10 апреля 2025 г., 10:55
  */
 
-#include "file_storage.h"
+#include "filesystem/file_storage.h"
 #include "common/common.h"
-#include "pipe_mux/nv_crc.h"
+#include "common/nv_crc.h"
 
 #include <sys/stat.h>
 #include <sys/file.h>
