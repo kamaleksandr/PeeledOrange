@@ -32,7 +32,7 @@ public:
             return false;
         }
 
-        fs_client->OnFileResult = onFileResultStatic;
+        fs_client->OnResult = onFileResultStatic;
 	
         if (!TCPServer::Open())      // ← Open (проверки)
         	return false;
@@ -75,8 +75,8 @@ void OnReadData(context_data_t cx) override {
         printf(" [FileDemo] Client disconnected: fd=%d\n", cx.connection->sock_fd);
     }
 
-    static void onFileResultStatic(file_task_t &task) {
-        if (instance) instance->onFileResult(task);
+    static void onFileResultStatic(pool_task_t &task) {
+        if (instance) instance->onFileResult(static_cast<file_task_t&>(task));
     }
 
     void onFileResult(file_task_t &task) {

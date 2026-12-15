@@ -29,6 +29,7 @@ add_library(peeled_orange
     src/types.cpp
     src/db_client.cpp
     src/common.cpp
+    src/task_pool.cpp
     src/file_client.cpp
     src/file_storage.cpp
     src/nv_crc.cpp
